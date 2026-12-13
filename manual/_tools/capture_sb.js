@@ -5,7 +5,8 @@ const {chromium}=require(process.env.MM_PW||'playwright');const fs=require('fs')
 const repo=path.resolve(process.argv[2]),out=path.resolve(process.argv[3]);fs.mkdirSync(out,{recursive:true});
 const SAMPLE=path.join(repo,'manual','assets','sample_soil_report.pdf');
 const VW=+(process.env.MM_VW||1440),VH=+(process.env.MM_VH||900),DSF=+(process.env.MM_DSF||1.25),PORT=8981;
-const HIDE='#pwa-install-banner,#pwa-banner,.pwa-banner,.pwa-update-bar,#sw-update-bar,.toast,#fab-group,.bottom-bar,.net-toast,.pwa-done-toast,#mm-ios-tip{display:none!important} *{animation:none!important;transition:none!important} .main-wrap{padding-bottom:20px!important} .two-col>div{position:static!important;max-height:none!important;overflow:visible!important}';
+/* 전체 화면 · 휴대폰 그림(html.mm-fabon)은 오른쪽 아래 단추를 실제처럼 모두 보이게 — 숨기면 「건물개요」가 맨 아래로 내려온다(2026-12-13) */
+const HIDE='html:not(.mm-fabon) #fab-group{display:none!important} #pwa-install-banner,#pwa-banner,.pwa-banner,.pwa-update-bar,#sw-update-bar,.toast,.bottom-bar,.net-toast,.pwa-done-toast,#mm-ios-tip{display:none!important} *{animation:none!important;transition:none!important} .main-wrap{padding-bottom:20px!important} .two-col>div{position:static!important;max-height:none!important;overflow:visible!important} .mm-hdr{position:static!important}';
 const HELP=`window.__vis=e=>e&&e.getClientRects().length>0;
 window.__find=sel=>{
  if(sel.startsWith('card:')){const t=sel.slice(5);return [...document.querySelectorAll('.card')].find(c=>__vis(c)&&c.querySelector('.card-tit')&&c.querySelector('.card-tit').textContent.includes(t))||null;}
@@ -29,7 +30,7 @@ const SHOTS=[
  {id:'s01_overview',pre:GA,clip:'viewport',m:[['nth:.tb|0','탭 — 입력 · 계산 / A4 계산서'],['#mm-manual-btn','📘 매뉴얼'],['.sum-bar','요약 바'],['nth:#panel-calc .nb|0','참고용 안내'],['card:기본 정보','입력(STEP 1 ~ 5)'],['#sb-result .result-hero','결과']]},
  {id:'s02_header',clip:'.hdr-shell',m:[['.hdr-h1','도구 이름 · Ver-6.1'],['.hdr-right','KDS 41 19 00 · KDS 11 50 05'],['.tab-bar-inner','탭'],['#mm-manual-btn','📘 매뉴얼 — 탭 막대 끝']]},
  {id:'s03_basic',clip:'card:기본 정보',m:[['fg:사업명','사업명'],['fg:작성자','작성자'],['fg:위치','위치'],['fg:작성일','작성일'],['fg:지반조사 보고서','보고서 이름(계산서에 표기)']]},
- {id:'s04_table',clip:'card:표준관입시험',m:[['.sb-pdf','📄 보고서 PDF 불러오기'],['#p-table','공번 · 심도 · N · 토질 붙여 넣기'],['.sb-hint','관입 불능 50/x · 토질 인식'],['.sb-btnrow','예제 ① ② ③']]},
+ {id:'s04_table',clip:'card:표준관입시험',m:[['.sb-pdf','📄 보고서 PDF 불러오기'],['#p-table','공번 · 심도 · N · 토질 붙여 넣기'],['#p-table + .sb-hint','관입 불능 50/x · 토질 인식'],['.sb-btnrow','예제 ① ② ③']]},
  {id:'s05_found',clip:'card:기초 · 지하수위',m:[['fg:기초 형식','기초 형식'],['fg:근입깊이','근입깊이 Df'],['fg:기초 폭 B','폭 B(짧은 변)'],['fg:기초 길이 L','길이 L'],['fg:지하수위','지하수위'],['fg:공별 지하수위','공별 지하수위(선택)'],['fg:습윤 단위중량','γt'],['fg:포화 단위중량','γsat'],['fg:설계 접지압','설계 접지압 — 판정']]},
  {id:'s06_corr',clip:'card:N값 보정 · 환산식',m:[['fg:해머 에너지','ER (기본 60 %)'],['fg:대표 N값','평균 / 최솟값'],['fg:N값 상한','N 상한 50'],['fg:φ 상한','φ 상한 40°'],['fg:사질토 φ','φ 환산식'],['fg:Dunham 입자','Dunham 계수'],['fg:안전계수','SF ≥ 3'],['fg:허용 침하량','Se 25 mm'],['chk:롯드 길이','CR 보정'],['chk:침하 기준식','Cw 보정'],['chk:세립 모래','세립 모래 보정'],['chk:깊이계수','깊이계수']]},
  {id:'s07_test',clip:'card:시험값 · 입증자료',m:[['fg:항복하중','평판재하 qy'],['fg:극한하중','평판재하 qult'],['fg:비배수 전단강도','cu 시험값'],['chk:입증','입증자료 · 승인']]},
@@ -64,6 +65,7 @@ const PICK=`(R)=>{if(!R||!R.ok)return {ok:false};const g=R.gov;const o={adopt:R.
  await pg.addStyleTag({content:HIDE});await pg.evaluate(HELP);await pg.evaluate('__date()');await pg.waitForTimeout(300);
  const meta={};
  for(const S of SHOTS){
+  await pg.evaluate(v=>{document.documentElement.classList.toggle('mm-fabon',v);dispatchEvent(new Event('resize'));},S.clip==='viewport');await pg.waitForTimeout(250);
   if(S.vh)await pg.setViewportSize({width:VW,height:S.vh});
   if(S.pre){try{await pg.evaluate(S.pre);}catch(e){errs.push(S.id+' pre '+e.message);}}
   if(S.file){await pg.evaluate(()=>{document.getElementById('sb-pdf-file').value='';});await pg.setInputFiles('#sb-pdf-file',SAMPLE);await pg.waitForSelector('body.sbp-open #sbp-ta',{timeout:60000});}
@@ -95,7 +97,7 @@ const PICK=`(R)=>{if(!R||!R.ok)return {ok:false};const g=R.gov;const o={adopt:R.
  EX.D=await pg.evaluate(`(${PICK})(SB.result)`);EX.D.DwH=await pg.evaluate(()=>document.getElementById('p-DwH').value);await pg.evaluate("__set({'p-report':''});__exA()");
  fs.writeFileSync(path.join(out,'_example.json'),JSON.stringify(EX,null,1));
  const mctx=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,serviceWorkers:'block',isMobile:true,hasTouch:true,locale:'ko-KR'});await setup(mctx);
- const mp=await mctx.newPage();await mp.goto(`http://127.0.0.1:${PORT}/index.html`);await mp.waitForFunction(()=>window.SBENG);await mp.waitForTimeout(1200);await mp.addStyleTag({content:HIDE});await mp.evaluate(HELP);
+ const mp=await mctx.newPage();await mp.goto(`http://127.0.0.1:${PORT}/index.html`);await mp.waitForFunction(()=>window.SBENG);await mp.waitForTimeout(1200);await mp.addStyleTag({content:HIDE});await mp.evaluate(HELP);await mp.evaluate(()=>{document.documentElement.classList.add('mm-fabon');dispatchEvent(new Event('resize'));});await mp.waitForTimeout(600);
  await mp.evaluate(GA);await mp.waitForTimeout(400);
  await mp.screenshot({path:path.join(out,'s21_mobile_main.png')});meta['s21_mobile_main']={w:390,h:844,marks:[]};
  await mp.evaluate(()=>{const e=document.querySelector('#sb-result .result-hero');window.scrollTo(0,e.getBoundingClientRect().top+scrollY-12);});await mp.waitForTimeout(400);
