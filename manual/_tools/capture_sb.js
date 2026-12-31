@@ -2,6 +2,7 @@
 // v1.1.0 (2026-11-10) 보고서 PDF 불러오기 장면 s25 ~ s27 추가 — 연습용 PDF manual/assets/sample_soil_report.pdf (make_sample_pdf.py)
 // 규격(옹벽 capture_rw.js 와 같음): 1440×900 · DSF 1.25 · serviceWorkers block · _marks.json · _example.json
 const {chromium}=require(process.env.MM_PW||'playwright');const fs=require('fs');const path=require('path');const {setup,server}=require('./serve');
+const MMC=require('./mm_cover_hide.js');   // MM-MANUAL v1.5(72 원본) — 갑지는 기본 보임, A4 한 장 통째 그림만 cover:false 로 숨김
 const repo=path.resolve(process.argv[2]),out=path.resolve(process.argv[3]);fs.mkdirSync(out,{recursive:true});
 const SAMPLE=path.join(repo,'manual','assets','sample_soil_report.pdf');
 const VW=+(process.env.MM_VW||1440),VH=+(process.env.MM_VH||900),DSF=+(process.env.MM_DSF||1.25),PORT=8981;
@@ -24,6 +25,7 @@ window.__exB=()=>{switchTab('calc');__clr();sbExample(2);__set({'p-qd':'70'});__
 window.__exC=()=>{switchTab('calc');__clr();sbExample(3);__set({'p-qd':'150'});__date();calcAll();};
 window.__exP=()=>{__exA();__set({'p-plY':'300','p-plU':'500'});calcAll();};
 window.__a4=()=>{switchTab('a4preview');window.scrollTo(0,0);};
+window.__noSoil=P=>P.map((p,i)=>i===2?p.filter(t=>!/모래질\\s*점토/.test(t.s)&&t.s.trim()!=='CL'):p);
 window.__help=t=>{if(!_helpOpen)toggleHelp();switchHelpTab(t);};`;
 const GA="__exA();window.scrollTo(0,0)";
 const SHOTS=[
@@ -47,8 +49,10 @@ const SHOTS=[
  {id:'s25_pdf_preview',pre:"__exA();window.scrollTo(0,0)",file:true,vh:1400,wait:700,fixed:true,clip:'.sbp-box',m:[['.sbp-file','파일 · 읽은 쪽'],['.sbp-ok','주상도 = 결과표 확인'],['.sbp-gw','공별 지하수위 — 고칠 수 있음'],['#sbp-ta','N값 표 미리보기 — 고칠 수 있음'],['#sbp-proj','사업명 · 보고서 이름'],['.sbp-go','표에 넣기']]},
  {id:'s26_pdf_holes',pre:"sbPdfApply()",wait:900,clip:'card:시추공별 결과',m:[]},
  {id:'s27_pdf_chart',clip:'card:심도 - N',post:"__set({'p-report':''});__exA()",m:[]},
+ /* v6.1.21 — 토질을 못 읽은 층: 연습용 PDF 를 읽은 글에서 BH-1 퇴적층 토질 글 · 기호(CL)만 빼고 실제 분석기로 돌린다 */
+ {id:'s28_pdf_unknown',pre:"window.__rp=SBPDF.readPages;SBPDF.readPages=function(){return __rp.apply(this,arguments).then(__noSoil);};window.scrollTo(0,0)",file:true,vh:1500,wait:700,fixed:true,clip:'.sbp-box',post:"SBPDF.readPages=__rp;sbPdfClose();__set({'p-report':''});__exA()",m:[['.sbp-box td.l','지층 칸 — 「토질 확인」'],['#sbp-ta','N값 표 — 「토질확인」을 모래 · 점토 등으로 고침'],['.sbp-box .nb.amber','확인 사항 — 고칠 공번 · 심도']]},
  {id:'s17_a4bar',pre:"__exA();__a4()",wait:900,clip:'viewport',m:[['.mm-btn-print','인쇄 · PDF'],['#btn-jpg','JPG 저장'],['#a4iso-content','A4 계산서']]},
- {id:'s18_a4page',clip:'#a4iso-content',m:[]},
+ {id:'s18_a4page',cover:false,clip:'#a4iso-content',m:[]},
  {id:'s19_help_law',pre:"__help('law')",wait:500,fixed:true,clip:'#help-panel',m:[]},
  {id:'s20_help_formula',pre:"__help('formula')",wait:400,fixed:true,clip:'#help-panel',post:"toggleHelp();__exA()",m:[]},
  {id:"s23_proj_menu",pre:"__exA();localStorage.setItem('MANMIN_PROJECT_V1',JSON.stringify({\"사업명\": \"○○ 지식산업센터 신축공사\", \"위치\": \"전북 ○○시 ○○동 123\", \"작성자\": \"김만민 건축사\", \"updated\": \"2026-11-09 10:00\", \"from\": \"옹벽\"}));window.scrollTo(0,0);document.querySelector('.mm-proj-btn').click()",wait:700,clip:'viewport',post:"document.querySelectorAll('.mm-proj-menu').forEach(e=>e.remove())",m:[[".mm-proj-btn", "「🏢 건물개요」 단추(오른쪽 아래)"], [".mm-proj-menu button[data-a=\"save\"]", "저장 — 지금 값 담기"], [".mm-proj-menu button[data-a=\"load\"]", "불러오기"], [".mm-proj-menu button[data-a=\"exp\"]", "파일로 내보내기(.json)"], [".mm-proj-menu button[data-a=\"imp\"]", "파일 가져오기"]]},
@@ -60,11 +64,11 @@ const PICK=`(R)=>{if(!R||!R.ok)return {ok:false};const g=R.gov;const o={adopt:R.
 (async()=>{
  const s=await server(repo,PORT);const b=await chromium.launch();
  const ctx=await b.newContext({viewport:{width:VW,height:VH},deviceScaleFactor:DSF,serviceWorkers:'block',locale:'ko-KR'});await setup(ctx);
- const pg=await ctx.newPage();const errs=[];pg.on('pageerror',e=>errs.push(e.message));pg.on('dialog',d=>{errs.push('dialog '+d.message());d.dismiss();});
+ const pg=await ctx.newPage();await MMC.init(pg);const errs=[];pg.on('pageerror',e=>errs.push(e.message));pg.on('dialog',d=>{errs.push('dialog '+d.message());d.dismiss();});
  await pg.goto(`http://127.0.0.1:${PORT}/index.html`);await pg.waitForFunction(()=>window.SBENG);await pg.evaluate(()=>document.fonts.ready);await pg.waitForTimeout(1200);
  await pg.addStyleTag({content:HIDE});await pg.evaluate(HELP);await pg.evaluate('__date()');await pg.waitForTimeout(300);
  const meta={};
- for(const S of SHOTS){
+ for(const S of SHOTS){await MMC.set(pg,S.cover!==false);
   await pg.evaluate(v=>{document.documentElement.classList.toggle('mm-fabon',v);dispatchEvent(new Event('resize'));},S.clip==='viewport');await pg.waitForTimeout(250);
   if(S.vh)await pg.setViewportSize({width:VW,height:S.vh});
   if(S.pre){try{await pg.evaluate(S.pre);}catch(e){errs.push(S.id+' pre '+e.message);}}
@@ -97,7 +101,7 @@ const PICK=`(R)=>{if(!R||!R.ok)return {ok:false};const g=R.gov;const o={adopt:R.
  EX.D=await pg.evaluate(`(${PICK})(SB.result)`);EX.D.DwH=await pg.evaluate(()=>document.getElementById('p-DwH').value);await pg.evaluate("__set({'p-report':''});__exA()");
  fs.writeFileSync(path.join(out,'_example.json'),JSON.stringify(EX,null,1));
  const mctx=await b.newContext({viewport:{width:390,height:844},deviceScaleFactor:2,serviceWorkers:'block',isMobile:true,hasTouch:true,locale:'ko-KR'});await setup(mctx);
- const mp=await mctx.newPage();await mp.goto(`http://127.0.0.1:${PORT}/index.html`);await mp.waitForFunction(()=>window.SBENG);await mp.waitForTimeout(1200);await mp.addStyleTag({content:HIDE});await mp.evaluate(HELP);await mp.evaluate(()=>{document.documentElement.classList.add('mm-fabon');dispatchEvent(new Event('resize'));});await mp.waitForTimeout(600);
+ const mp=await mctx.newPage();await MMC.init(mp);await mp.goto(`http://127.0.0.1:${PORT}/index.html`);await mp.waitForFunction(()=>window.SBENG);await mp.waitForTimeout(1200);await mp.addStyleTag({content:HIDE});await mp.evaluate(HELP);await mp.evaluate(()=>{document.documentElement.classList.add('mm-fabon');dispatchEvent(new Event('resize'));});await mp.waitForTimeout(600);
  await mp.evaluate(GA);await mp.waitForTimeout(400);
  await mp.screenshot({path:path.join(out,'s21_mobile_main.png')});meta['s21_mobile_main']={w:390,h:844,marks:[]};
  await mp.evaluate(()=>{const e=document.querySelector('#sb-result .result-hero');window.scrollTo(0,e.getBoundingClientRect().top+scrollY-12);});await mp.waitForTimeout(400);
